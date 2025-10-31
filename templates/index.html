@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Speech to Text</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <div class="mic">🎙️</div>
+    <h1>Speech to Text</h1>
+    <p>Convert your voice into text with a single tap.</p>
+    <form action="/speech">
+      <button type="submit">Open Converter</button>
+    </form>
+  </div>
+</body>
+</html>

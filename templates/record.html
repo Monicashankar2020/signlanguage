@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+  <title>Speech to Text</title>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+  <script>
+
+    let recording = false;
+
+
+
+    async function toggleRecording() {
+
+      if (!recording) {
+
+        recording = true;
+
+        document.getElementById("mic").classList.add("pulse");
+
+        document.getElementById("status").innerText = "Listening...";
+
+        await fetch('/start_record', { method: 'POST' })
+
+          .then(response => response.text())
+
+          .then(html => { document.body.innerHTML = html; });
+
+      } else {
+
+        recording = false;
+
+        document.getElementById("mic").classList.remove("pulse");
+
+        document.getElementById("status").innerText = "Processing...";
+
+        await fetch('/stop_record', { method: 'POST' });
+
+      }
+
+    }
+
+  </script>
+
+</head>
+
+<body>
+
+  <div class="container">
+
+    <div id="mic" class="mic" onclick="toggleRecording()">🎙️</div>
+
+    <h1>Speech to Text</h1>
+
+    <p id="status">Tap the microphone to start recording.</p>
+
+
+
+    <div class="upload-box">
+
+      <label for="fileInput" class="custom-file-label">Choose Audio File</label>
+
+      <input type="file" id="fileInput" accept="audio/*" />
+
+    </div>
+
+
+
+    {% if text %}
+
+      <textarea readonly>{{ text }}</textarea>
+
+    {% endif %}
+
+  </div>
+
+</body>
+
+</html>
