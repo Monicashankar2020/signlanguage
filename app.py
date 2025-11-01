@@ -4,6 +4,7 @@ import speech_recognition as sr
 import numpy as np
 import io
 from scipy.io.wavfile import write
+from pydub import AudioSegment  # for handling mp3 conversion (no ffmpeg import)
 
 app = Flask(__name__)
 
@@ -52,16 +53,32 @@ def stop_record():
 def upload_audio():
     file = request.files['audio']
     if file:
-        # Read uploaded file directly into memory (no saving)
         recognizer = sr.Recognizer()
-        with sr.AudioFile(file) as source:
-            audio_data = recognizer.record(source)
-            try:
-                text = recognizer.recognize_google(audio_data)
-            except sr.UnknownValueError:
-                text = "Sorry, I could not understand the audio."
-            except sr.RequestError:
-                text = "Speech recognition service unavailable."
+
+        # Convert uploaded file (mp3/wav) to wav in memory
+        input_bytes = io.BytesIO(file.read())
+        try:
+            # Try reading as wav first
+            with sr.AudioFile(input_bytes) as source:
+                audio_data = recognizer.record(source)
+        except Exception:
+            # If fails (e.g., mp3), convert to wav using pydub
+            input_bytes.seek(0)
+            audio = AudioSegment.from_file(input_bytes)
+            wav_buffer = io.BytesIO()
+            audio.export(wav_buffer, format="wav")
+            wav_buffer.seek(0)
+            with sr.AudioFile(wav_buffer) as source:
+                audio_data = recognizer.record(source)
+
+        # Perform speech recognition
+        try:
+            text = recognizer.recognize_google(audio_data)
+        except sr.UnknownValueError:
+            text = "Sorry, I could not understand the audio."
+        except sr.RequestError:
+            text = "Speech recognition service unavailable."
+
         return render_template('record.html', text=text, recording=False)
     return render_template('record.html', text="No file uploaded.", recording=False)
 
