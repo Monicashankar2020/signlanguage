@@ -1,16 +1,13 @@
 from flask import Flask, render_template, request
 import sounddevice as sd
-from scipy.io.wavfile import write
 import speech_recognition as sr
 import numpy as np
-import os, time
+import io
+from scipy.io.wavfile import write
 
 app = Flask(__name__)
 
-UPLOAD_FOLDER = "uploads"
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-
-fs = 44100
+fs = 44100  # sample rate
 
 @app.route('/')
 def home():
@@ -22,16 +19,29 @@ def speech_page():
 
 @app.route('/start_record', methods=['POST'])
 def start_record():
-    # Begin recording asynchronously
-    duration = 5  # fallback duration to pre-allocate buffer
-    filename = os.path.join(UPLOAD_FOLDER, f"temp_{int(time.time())}.wav")
+    duration = 5  # seconds
     print("Recording started...")
     rec = sd.rec(int(duration * fs), samplerate=fs, channels=1, dtype='float32')
     sd.wait()
+    print("Recording finished.")
+
+    # Convert to 16-bit and write into memory (no file)
     rec_int16 = np.int16(rec * 32767)
-    write(filename, fs, rec_int16)
-    print("Recording saved:", filename)
-    text = recognize_speech(filename)
+    memfile = io.BytesIO()
+    write(memfile, fs, rec_int16)
+    memfile.seek(0)
+
+    # Recognize directly from memory
+    recognizer = sr.Recognizer()
+    with sr.AudioFile(memfile) as source:
+        audio_data = recognizer.record(source)
+        try:
+            text = recognizer.recognize_google(audio_data)
+        except sr.UnknownValueError:
+            text = "Sorry, I could not understand the audio."
+        except sr.RequestError:
+            text = "Speech recognition service unavailable."
+
     return render_template('record.html', text=text, recording=False)
 
 @app.route('/stop_record', methods=['POST'])
@@ -42,23 +52,18 @@ def stop_record():
 def upload_audio():
     file = request.files['audio']
     if file:
-        filepath = os.path.join(UPLOAD_FOLDER, file.filename)
-        file.save(filepath)
-        text = recognize_speech(filepath)
+        # Read uploaded file directly into memory (no saving)
+        recognizer = sr.Recognizer()
+        with sr.AudioFile(file) as source:
+            audio_data = recognizer.record(source)
+            try:
+                text = recognizer.recognize_google(audio_data)
+            except sr.UnknownValueError:
+                text = "Sorry, I could not understand the audio."
+            except sr.RequestError:
+                text = "Speech recognition service unavailable."
         return render_template('record.html', text=text, recording=False)
     return render_template('record.html', text="No file uploaded.", recording=False)
-
-def recognize_speech(file_path):
-    recognizer = sr.Recognizer()
-    with sr.AudioFile(file_path) as source:
-        audio_data = recognizer.record(source)
-        try:
-            text = recognizer.recognize_google(audio_data)
-        except sr.UnknownValueError:
-            text = "Sorry, I could not understand the audio."
-        except sr.RequestError:
-            text = "Speech recognition service unavailable."
-    return text
 
 if __name__ == "__main__":
     app.run(debug=True)
